@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Noter</title>
+<meta name="description" content="Noter på notelinjer og på pianoet, i fire nøkler. Med stemming via mikrofonen.">
+<meta name="theme-color" content="#F2EFE6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Noter">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* The typeface lives beside the page, so it looks the same without a network. */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("fonts/schibsted-grotesk-latin.woff2") format("woff2");
+}
+</style>
+<style>
+/* Layout idea: a sheet of manuscript paper with a keyboard along its lower edge.
+   Everything is ink on paper; the one colour is the pencil mark on the note
+   that was last played or heard. Landscape: clefs left, staff over piano in
+   the middle, tuner right. Portrait: the same parts stacked. */
+:root {
+  --paper: #F2EFE6;
+  --ink: #1B1B19;
+  --quiet: #8B887D;
+  --line: rgba(27, 27, 25, .16);
+  --mark: #C8401F;          /* the marked note */
+  --mark-soft: rgba(200, 64, 31, .14);
+  --mark-ink: #FFF6F1;
+  --tune: #1F7A55;          /* in tune */
+  --tune-soft: rgba(31, 122, 85, .16);
+  --key: #FCFBF7;
+  --key-ink: #1B1B19;
+  --key-line: rgba(27, 27, 25, .22);
+  --key-black: #1B1B19;
+  --key-black-ink: #D9D5C9;
+  --panel: #FAF8F1;
+  --sunk: #E4E0D4;
+  --font: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #141413;
+    --ink: #ECE9DF;
+    --quiet: #7F7C73;
+    --line: rgba(236, 233, 223, .16);
+    --mark: #F0683F;
+    --mark-soft: rgba(240, 104, 63, .2);
+    --mark-ink: #1B0C06;
+    --tune: #55BF93;
+    --tune-soft: rgba(85, 191, 147, .2);
+    --key: #E2DED2;
+    --key-ink: #1B1B19;
+    --key-line: rgba(27, 27, 25, .3);
+    --key-black: #0B0B0A;
+    --key-black-ink: #A9A69B;
+    --panel: #1E1E1C;
+    --sunk: #2A2A27;
+    color-scheme: dark;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button { font: inherit; color: inherit; }
+
+.app {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  grid-template-columns: auto minmax(0, 1fr) clamp(138px, 21vw, 210px);
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    "clefs staff toggle"
+    "clefs staff readout"
+    "clefs piano readout";
+}
+
+/* ---------- Clefs ---------- */
+.clefs {
+  grid-area: clefs;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+}
+.clef {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.clef svg { display: block; width: 100%; height: 100%; }
+.clef svg path { stroke: currentColor; stroke-width: 1; fill: none; }
+.clef svg use { fill: currentColor; }
+.clef[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.clef:focus-visible, .switch:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+/* ---------- Staff ---------- */
+.staff { grid-area: staff; min-width: 0; min-height: 0; }
+.staff svg { display: block; touch-action: manipulation; }
+.staff .lines { stroke: var(--ink); fill: none; }
+.staff .clef-sign { fill: var(--ink); }
+.staff .note { cursor: pointer; }
+.staff .hit { fill: transparent; }
+.staff .head { fill: var(--ink); }
+.staff .halo { fill: none; }
+.staff .acc { fill: var(--mark); }
+.staff .lbl { fill: var(--quiet); font-family: var(--font); font-weight: 500; text-anchor: middle; }
+.staff .on .head { fill: var(--mark); }
+.staff .on .halo { fill: var(--mark-soft); }
+.staff .on .lbl { fill: var(--mark); font-weight: 600; }
+.staff[data-tune="yes"] .on .head, .staff[data-tune="yes"] .acc { fill: var(--tune); }
+.staff[data-tune="yes"] .on .halo { fill: var(--tune-soft); }
+.staff[data-tune="yes"] .on .lbl { fill: var(--tune); }
+
+/* ---------- Piano ---------- */
+.piano {
+  grid-area: piano;
+  position: relative;
+  display: flex;
+  min-height: 0;
+  border-top: 1px solid var(--key-line);
+  border-right: 1px solid var(--key-line);
+  touch-action: none;
+}
+.key {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  touch-action: none;
+  font-weight: 600;
+}
+.key.white {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: clamp(10px, 4vmin, 22px);
+  border-left: 1px solid var(--key-line);
+  background: var(--key);
+  color: var(--key-ink);
+  font-size: clamp(15px, 4.4vmin, 21px);
+}
+.key.black {
+  position: absolute;
+  top: -1px;
+  width: 7.4%;
+  height: 60%;
+  margin-left: -3.7%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding-bottom: clamp(6px, 2.4vmin, 12px);
+  border-radius: 0 0 5px 5px;
+  background: var(--key-black);
+  color: var(--key-black-ink);
+  font-size: clamp(9.5px, 2.5vmin, 12px);
+  font-weight: 500;
+  line-height: 1.3;
+}
+.key[data-on] { background: var(--mark); color: var(--mark-ink); }
+.piano[data-tune="yes"] .key[data-on] { background: var(--tune); }
+.key:focus-visible { outline: 3px solid var(--mark); outline-offset: -4px; }
+.key.black:focus-visible { outline-color: var(--paper); }
+
+/* ---------- Tuner switch ---------- */
+.toggle {
+  grid-area: toggle;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 6px 6px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 54px; height: 32px;
+  border: 0; border-radius: 16px;
+  background: var(--sunk);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .12s linear;
+}
+.switch::after {
+  content: "";
+  position: absolute; top: 4px; left: 4px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--quiet);
+  transition: transform .12s ease, background-color .12s linear;
+}
+.switch[aria-checked="true"] { background: var(--mark); }
+.switch[aria-checked="true"]::after { transform: translateX(22px); background: var(--mark-ink); }
+
+/* ---------- The tone, and how far off it is ---------- */
+.readout {
+  grid-area: readout;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 4vh, 26px);
+  padding: 6px 14px 14px 6px;
+  text-align: center;
+}
+.tone { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.tone-name {
+  font-size: clamp(46px, 15vmin, 72px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -.02em;
+  transition: color .12s linear;
+}
+.tone-name[data-empty] { color: var(--quiet); font-weight: 400; }
+.tone-alt { min-height: 1.3em; font-size: 16px; color: var(--quiet); }
+.readout[data-tune="yes"] .tone-name { color: var(--tune); }
+
+.tuner { width: 100%; max-width: 220px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.tuner[hidden] { display: none; }
+.meter { width: 100%; display: flex; align-items: center; gap: 8px; color: var(--quiet); }
+.meter svg { flex: none; width: 10px; height: 22px; fill: currentColor; }
+.track { position: relative; flex: 1; height: 28px; }
+.track::before { /* the scale */
+  content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--line);
+}
+.track::after { /* dead centre */
+  content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink);
+}
+.dot {
+  position: absolute; left: 50%; top: 50%;
+  width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  background: var(--ink);
+  opacity: 0;
+  transition: transform .09s linear, opacity .2s linear, background-color .12s linear;
+  will-change: transform;
+}
+.tuner[data-live] .dot { opacity: 1; }
+.readout[data-tune="yes"] .dot { background: var(--tune); }
+.verdict { font-size: 16px; font-weight: 600; white-space: nowrap; }
+.readout[data-tune="yes"] .verdict { color: var(--tune); }
+.figures { font-size: 13px; color: var(--quiet); white-space: nowrap; min-height: 1.3em; }
+.notice { margin: 0; max-width: 200px; font-size: 13px; line-height: 1.4; color: var(--quiet); }
+.notice[hidden] { display: none; }
+
+/* ---------- Portrait ---------- */
+@media (orientation: portrait) {
+  .app {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) minmax(170px, 34%);
+    grid-template-areas:
+      "clefs toggle"
+      "readout readout"
+      "staff staff"
+      "piano piano";
+  }
+  .clefs { flex-direction: row; justify-content: flex-start; padding: 10px 6px 6px 10px; gap: 4px; }
+  .clef { width: 52px; height: 52px; }
+  .toggle { flex-direction: column-reverse; justify-content: center; gap: 4px; padding: 10px 14px 6px 6px; font-size: 13px; }
+  .readout { flex-direction: row; gap: 22px; min-height: 104px; padding: 4px 16px; }
+  .tone { min-width: 96px; }
+  .tone-name { font-size: clamp(46px, 14vw, 64px); }
+  .tuner { flex: 1; max-width: 200px; }
+  .piano { border-right: 0; }
+  .key.white:first-child { border-left: 0; }
+}
+/* Landscape on a low screen: tighten the rails. */
+@media (orientation: landscape) and (max-height: 330px) {
+  .clefs { gap: 2px; padding: 4px 8px; }
+  .clef { width: 50px; height: 50px; }
+  .tone-alt { font-size: 14px; }
+  .readout { gap: 6px; padding-bottom: 6px; }
+}
+
+/* ---------- Offer to install ---------- */
+dialog {
+  width: min(380px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100% - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .3);
+  overflow: auto;
+}
+dialog::backdrop { background: rgba(12, 12, 11, .55); }
+.sheet { display: flex; flex-direction: column; gap: 16px; padding: 18px 16px 20px; }
+.sheet h2 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.1; letter-spacing: -.01em; }
+.install-icon { width: 64px; height: 64px; border-radius: 15px; }
+.install-icon[hidden] { display: none; }
+.install-lines { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 14px; line-height: 1.4; }
+.actions { display: flex; gap: 10px; }
+.btn {
+  flex: 1;
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: transparent;
+  font-size: 16px; font-weight: 600;
+  cursor: pointer;
+}
+.btn.primary { background: var(--ink); color: var(--paper); border-color: transparent; }
+.btn[hidden] { display: none; }
+dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<!-- Clefs, note head and accidentals: outlines from the Bravura music font (SIL Open Font License).
+     One staff space is 250 units, y points up. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<path id="g-gClef" d="M376 415C374 427 376 428 382 434C398 449 419 470 438 491C522 583 572 702 572 815C572 902 548 988 507 1048C492 1070 466 1098 455 1098C441 1098 410 1072 390 1050C316 968 292 843 292 739C292 681 299 616 306 575C308 563 309 561 297 551C233 498 164 437 112 373C43 287 0 194 0 87C0 -87 119 -252 364 -252C387 -252 413 -250 433 -246C444 -244 446 -243 448 -255C460 -322 475 -409 475 -456C475 -604 375 -622 316 -622C262 -622 236 -606 236 -593C236 -586 245 -583 268 -576C299 -567 335 -540 335 -482C335 -427 300 -380 239 -380C172 -380 132 -433 132 -495C132 -560 171 -658 322 -658C389 -658 519 -628 519 -458C519 -401 501 -306 490 -244C488 -232 489 -233 503 -227C604 -187 671 -102 671 11C671 139 577 252 430 252C404 252 404 252 401 270ZM470 943C503 943 530 916 530 861C530 792 497 728 419 650C403 634 379 611 356 591C349 585 345 586 343 599C339 625 337 659 337 691C337 847 409 943 470 943ZM361 262C364 243 364 244 346 238C258 208 201 129 201 44C201 -46 248 -110 316 -133C324 -136 336 -139 343 -139C351 -139 355 -134 355 -128C355 -121 347 -118 340 -115C298 -97 268 -54 268 -8C268 49 307 92 368 109C384 113 386 112 388 101L438 -197C440 -208 439 -208 424 -211C408 -214 388 -216 368 -216C193 -216 80 -119 80 20C80 79 90 158 173 252C233 319 279 356 326 394C336 402 338 401 340 390ZM430 103C428 115 429 118 441 117C522 110 589 42 589 -46C589 -109 551 -160 495 -188C483 -194 481 -194 479 -182Z"/>
+<path id="g-cClef" d="M230 482C230 496 223 503 209 503H208C194 503 187 496 187 482V-482C187 -496 194 -503 208 -503H209C223 -503 230 -496 230 -482V-44C230 -36 235 -37 239 -38C265 -45 307 -71 328 -184C331 -200 337 -209 347 -209C358 -209 363 -199 368 -182C381 -138 404 -89 475 -89C540 -89 558 -153 558 -284C558 -415 535 -474 452 -474C430 -474 410 -471 394 -466C377 -461 367 -454 367 -447C367 -442 383 -436 394 -432C414 -425 434 -405 434 -367C434 -323 405 -298 366 -298C323 -298 289 -327 289 -380C289 -443 344 -506 463 -506C627 -506 699 -391 699 -287C699 -149 623 -53 490 -53C461 -53 442 -58 429 -62C424 -64 418 -65 413 -65C409 -65 404 -64 400 -61C386 -52 364 -20 364 0C364 20 386 52 400 61C404 64 409 65 413 65C418 65 424 64 429 62C442 58 461 53 490 53C623 53 699 149 699 287C699 391 627 506 463 506C344 506 289 443 289 380C289 327 323 298 366 298C405 298 434 323 434 367C434 405 414 425 394 432C383 436 367 442 367 447C367 454 377 461 394 466C410 471 430 474 452 474C535 474 558 415 558 284C558 153 540 89 475 89C404 89 381 138 368 182C363 199 358 209 347 209C337 209 331 200 328 184C307 71 265 45 239 38C235 37 230 36 230 44ZM21 503C7 503 0 496 0 482V-482C0 -496 7 -503 21 -503H107C121 -503 128 -496 128 -482V482C128 496 121 503 107 503Z"/>
+<path id="g-fClef" d="M252 262C78 262 0 135 0 39C0 -41 42 -110 123 -110C186 -110 229 -66 229 -4C229 60 182 100 133 100C106 100 96 93 83 93C70 93 67 101 67 111C67 151 127 224 229 224C335 224 381 120 381 -37C381 -140 359 -260 297 -356C237 -449 134 -534 10 -605C1 -610 -5 -615 -5 -623C-5 -629 -1 -635 8 -635C13 -635 19 -633 25 -630C158 -565 286 -489 392 -375C479 -281 531 -159 531 -28C531 146 425 262 252 262ZM629 180C598 180 574 156 574 125C574 94 598 70 629 70C660 70 684 94 684 125C684 156 660 180 629 180ZM630 -71C599 -71 576 -94 576 -125C576 -156 599 -179 630 -179C661 -179 684 -156 684 -125C684 -94 661 -71 630 -71Z"/>
+<path id="g-whole" d="M216 125C83 125 0 70 0 2C0 -65 57 -125 206 -125C370 -125 422 -68 422 2C422 73 309 125 216 125ZM111 63C122 98 159 103 190 103C259 103 314 29 314 -31C314 -38 313 -44 312 -50C307 -75 293 -92 268 -98C258 -101 247 -102 237 -102C228 -102 220 -101 211 -98C194 -93 178 -84 164 -72C156 -65 149 -58 143 -50C123 -27 108 7 108 39C108 47 109 55 111 63Z"/>
+<path id="g-flat" d="M12 -170C15 -174 18 -175 21 -175C24 -175 27 -173 27 -173C57 -156 81 -129 106 -112C195 -50 226 11 226 57C226 114 182 150 136 153C129 153 122 152 115 150C104 147 92 143 81 136C75 131 64 122 59 122C57 122 56 122 54 123C47 126 43 133 43 140C44 162 50 402 50 422C50 433 41 439 31 439C17 439 1 429 0 411C0 411 4 -160 12 -170ZM47 -81C47 -81 44 -21 44 19C44 35 45 47 46 51C50 63 76 85 90 93C99 98 108 100 116 100C126 100 135 96 141 89C151 78 157 61 157 42C157 24 152 3 140 -18C127 -42 98 -74 68 -93C64 -95 61 -96 58 -96C49 -96 47 -86 47 -81Z"/>
+<path id="g-sharp" d="M237 118C244 121 249 129 249 135V206C249 211 246 214 242 214C240 214 239 214 237 213C237 213 217 205 212 204C205 204 198 209 198 217V339C198 345 192 350 184 350C174 350 168 345 168 339V209C167 199 164 186 155 180C143 173 109 159 92 155C83 155 80 167 80 175V295C80 301 73 306 66 306C56 306 50 301 50 295V160C50 146 44 136 38 133C32 130 12 122 12 122C5 120 0 112 0 106V35C0 29 3 26 8 26C9 26 11 27 12 27C12 27 27 33 34 37C35 37 36 38 37 38C44 38 50 28 50 20V-79C50 -90 45 -99 39 -102C33 -104 12 -113 12 -113C5 -115 0 -123 0 -129V-200C0 -206 3 -209 8 -209C9 -209 11 -208 12 -208C12 -208 26 -202 35 -199C36 -198 37 -198 38 -198C45 -198 50 -209 50 -214V-337C50 -343 56 -348 63 -348C73 -348 80 -343 80 -337V-198C80 -185 85 -178 90 -176L151 -151C152 -151 154 -150 155 -150C163 -150 168 -162 168 -168V-293C168 -299 174 -304 181 -304C192 -304 198 -299 198 -293V-151C198 -143 202 -131 209 -128C216 -125 237 -117 237 -117C244 -114 249 -106 249 -100V-29C249 -24 246 -21 242 -21C240 -21 239 -21 237 -22L211 -32C205 -32 198 -26 198 -14V79C198 86 203 105 211 108ZM168 -45C162 -65 115 -85 92 -85C86 -85 81 -83 80 -80C78 -76 77 -54 77 -30C77 1 78 36 80 44C82 61 128 82 153 82C160 82 166 80 168 76C170 71 172 46 172 19C172 -8 170 -36 168 -45Z"/>
+</defs></svg>
+
+<main class="app">
+  <div class="clefs" id="clefs" role="group" aria-label="Nøkkel"></div>
+
+  <div class="toggle">
+    <span id="lbl-tuner">Stemming</span>
+    <button class="switch" type="button" role="switch" id="tuner-switch" aria-labelledby="lbl-tuner" aria-checked="false"></button>
+  </div>
+
+  <section class="readout" id="readout" aria-label="Tone">
+    <div class="tone">
+      <span class="tone-name" id="tone" data-empty>–</span>
+      <span class="tone-alt" id="tone-alt"></span>
+    </div>
+    <div class="tuner" id="tuner" hidden>
+      <div class="meter">
+        <svg viewBox="-20 -470 270 680" aria-hidden="true"><use href="#g-flat" transform="scale(1 -1)"/></svg>
+        <div class="track"><i class="dot" id="dot"></i></div>
+        <svg viewBox="-10 -380 270 760" aria-hidden="true"><use href="#g-sharp" transform="scale(1 -1)"/></svg>
+      </div>
+      <span class="verdict" id="verdict">Lytter …</span>
+      <span class="figures" id="figures"></span>
+    </div>
+    <p class="notice" id="notice" hidden></p>
+  </section>
+
+  <div class="staff" id="staff" role="group" aria-label="Noter"></div>
+  <div class="piano" id="piano" role="group" aria-label="Piano"></div>
+</main>
+
+<dialog id="install" aria-labelledby="install-title">
+  <div class="sheet">
+    <img class="install-icon" id="install-icon" alt="" hidden>
+    <h2 id="install-title">Installer Noter</h2>
+    <p class="install-lines" id="install-lines"></p>
+    <div class="actions">
+      <button class="btn" type="button" id="install-later">Ikke nå</button>
+      <button class="btn primary" type="button" id="install-go">Installer</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const STORE_KEY = 'noter.v1';
+
+  // ---------- Notes ----------
+  // Norwegian names: H is the white key below C, B is the black key below H.
+  const NATURAL = [0, 2, 4, 5, 7, 9, 11];           // semitones above C of the seven white keys
+  const NAMES = [['C'], ['Ciss', 'Dess'], ['D'], ['Diss', 'Ess'], ['E'], ['F'], ['Fiss', 'Gess'],
+    ['G'], ['Giss', 'Ass'], ['A'], ['Aiss', 'B'], ['H']];
+  const isNatural = (midi) => NAMES[((midi % 12) + 12) % 12].length === 1;
+  const hzOf = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
+
+  // Each clef shows two octaves from C to C. `sign` is the staff line the clef
+  // sits on and `low` the place of the lowest C, both counted in steps from the
+  // bottom line (lines are 0, 2, 4, 6, 8). `base` is that C as a MIDI number,
+  // `play` the C the piano's one octave starts on.
+  const CLEFS = {
+    g:     { label: 'G-nøkkel',    glyph: 'gClef', sign: 2, low: -2, base: 60, play: 60 },
+    f:     { label: 'F-nøkkel',    glyph: 'fClef', sign: 6, low: -4, base: 36, play: 48 },
+    alto:  { label: 'Altnøkkel',   glyph: 'cClef', sign: 4, low: -3, base: 48, play: 60 },
+    tenor: { label: 'Tenornøkkel', glyph: 'cClef', sign: 6, low: -1, base: 48, play: 48 }
+  };
+
+  let clefId = 'g';
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (saved && CLEFS[saved.clef]) clefId = saved.clef;
+  } catch (e) { /* start with the G clef */ }
+  const clef = () => CLEFS[clefId];
+
+  // What is marked right now: notes on the staff (MIDI numbers) and piano keys
+  // (0 to 12, C to C). It stays until the next tone.
+  let marked = { notes: [], keys: [] };
+
+  // The piano's one octave stands for both octaves on the staff: key k is the
+  // notes k and k + 12 semitones above the lowest C.
+  function keysOf(notes) {
+    const keys = new Set();
+    for (const midi of notes) {
+      const up = midi - clef().base;
+      if (up >= 0 && up <= 12) keys.add(up);
+      if (up >= 12 && up <= 24) keys.add(up - 12);
+    }
+    return [...keys];
+  }
+
+  function mark(notes, keys) {
+    const same = notes.length === marked.notes.length && notes.every((n, i) => n === marked.notes[i]) &&
+      keys.length === marked.keys.length && keys.every((k, i) => k === marked.keys[i]);
+    if (same) return;
+    marked = { notes, keys };
+    drawStaff();
+    drawKeys();
+    drawTone();
+  }
+
+  function pressKey(k) {
+    play(clef().play + k);
+    setTune(null);
+    mark([clef().base + k, clef().base + k + 12], [k]);
+  }
+
+  function pressNote(midi) {
+    play(midi);
+    setTune(null);
+    mark([midi], keysOf([midi]));
+  }
+
+  // A tone heard by the microphone: the note itself when the staff reaches it,
+  // otherwise the same tone in the octaves that are shown.
+  function hear(midi) {
+    const base = clef().base;
+    let notes = [midi];
+    if (midi < base || midi > base + 24) {
+      notes = [];
+      for (let n = base + ((midi - base) % 12 + 12) % 12; n <= base + 24; n += 12) notes.push(n);
+    }
+    mark(notes, keysOf(notes).sort((a, b) => a - b));
+  }
+
+  // ---------- Clef buttons ----------
+  const clefsEl = $('clefs');
+  for (const id of Object.keys(CLEFS)) {
+    const c = CLEFS[id];
+    const s = 4.4, bottom = 28.3, k = s / 250;
+    let lines = '';
+    for (let i = 0; i < 5; i++) lines += `M5 ${(bottom - i * s).toFixed(2)}H35`;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'clef';
+    b.dataset.clef = id;
+    b.setAttribute('aria-label', c.label);
+    b.innerHTML = `<svg viewBox="0 0 40 40" aria-hidden="true"><path d="${lines}"/>` +
+      `<use href="#g-${c.glyph}" transform="translate(14 ${(bottom - c.sign * s / 2).toFixed(2)}) scale(${k} ${-k})"/></svg>`;
+    clefsEl.append(b);
+  }
+  function drawClefs() {
+    for (const b of clefsEl.children) b.setAttribute('aria-pressed', String(b.dataset.clef === clefId));
+  }
+  clefsEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.clef');
+    if (!b || b.dataset.clef === clefId) return;
+    clefId = b.dataset.clef;
+    try { localStorage.setItem(STORE_KEY, JSON.stringify({ clef: clefId })); } catch (err) { /* not remembered */ }
+    marked = { notes: [], keys: [] };
+    setTune(null);
+    drawClefs();
+    drawStaff();
+    drawKeys();
+    drawTone();
+  });
+
+  // ---------- Staff ----------
+  // Drawn in pixels to fit its box: one system of two octaves where there is
+  // width for it, otherwise two systems of one octave each. The notes keep
+  // their places when the clef changes; the lines move under them.
+  const staffEl = $('staff');
+  const SYSTEM_H = 10.1;     // height of one system, in staff spaces
+  const LEAD = 6;            // from the system's left edge to the first note
+  const TAIL = 1.4;          // from the last note to the right edge
+  const TIGHT = 2.9;         // least distance between notes that leaves room for a flat
+  const LOOSE = 4.6;
+
+  function drawStaff() {
+    const W = staffEl.clientWidth, H = staffEl.clientHeight;
+    if (W < 40 || H < 40) return;
+    const w = W - 24;
+    const one = Math.min(w / (LEAD + TAIL + 14 * TIGHT), H / SYSTEM_H);
+    const two = Math.min(w / (LEAD + TAIL + 7 * TIGHT), H / (2 * SYSTEM_H + 0.4));
+    const split = two > one * 1.2;
+    const s = Math.min(split ? two : one, 19);
+    const systems = split ? [[0, 7], [7, 14]] : [[0, 14]];
+    const c = clef();
+    const k = s / 250;
+    const stroke = Math.max(1, s * 0.11);
+    const fontSize = Math.max(9, Math.min(15, s * 1.05));
+    const r = (v) => v.toFixed(1);
+
+    // Which places are marked, and with which sign in front.
+    const signs = new Map();
+    for (const midi of marked.notes) {
+      const up = midi - c.base;
+      if (up < 0 || up > 24) continue;
+      const octave = Math.floor(up / 12), pc = up % 12;
+      const at = NATURAL.indexOf(pc);
+      if (at >= 0) signs.set(octave * 7 + at, '');
+      else {
+        const below = NATURAL.indexOf(pc - 1);
+        signs.set(octave * 7 + below, 'sharp');
+        signs.set(octave * 7 + below + 1, 'flat');
+      }
+    }
+
+    const totalH = systems.length * SYSTEM_H * s + (systems.length - 1) * 0.4 * s;
+    let out = '';
+    systems.forEach(([from, to], row) => {
+      const count = to - from;
+      const sysW = Math.min(w, (LEAD + TAIL + count * LOOSE) * s);
+      const x0 = (W - sysW) / 2;
+      const top = (H - totalH) / 2 + row * (SYSTEM_H + 0.4) * s;
+      const gap = (sysW - (LEAD + TAIL) * s) / count;
+      const yOf = (step) => top + (c.low + 15.4 - step) * s / 2;
+
+      let lines = '';
+      for (let step = 0; step <= 8; step += 2) lines += `M${r(x0)} ${r(yOf(step))}H${r(x0 + sysW)}`;
+      out += `<path class="lines" stroke-width="${r(stroke)}" d="${lines}"/>`;
+      out += `<use class="clef-sign" href="#g-${c.glyph}" transform="translate(${r(x0 + 0.7 * s)} ${r(yOf(c.sign))}) scale(${k} ${-k})"/>`;
+
+      for (let n = from; n <= to; n++) {
+        const step = c.low + n;
+        const midi = c.base + 12 * Math.floor(n / 7) + NATURAL[n % 7];
+        const x = x0 + LEAD * s + (n - from) * gap;
+        const y = yOf(step);
+        const sign = signs.get(n);
+        const on = sign !== undefined;
+        const names = NAMES[midi % 12];
+        const label = sign === 'sharp' ? NAMES[(midi + 1) % 12][0] : sign === 'flat' ? NAMES[(midi + 11) % 12][1] : names[0];
+
+        let ledger = '';
+        for (let l = -2; l >= step; l -= 2) ledger += `M${r(x - 1.25 * s)} ${r(yOf(l))}h${r(2.5 * s)}`;
+        for (let l = 10; l <= step; l += 2) ledger += `M${r(x - 1.25 * s)} ${r(yOf(l))}h${r(2.5 * s)}`;
+
+        out += `<g class="note${on ? ' on' : ''}" data-midi="${midi}">`;
+        out += `<rect class="hit" x="${r(x - gap / 2)}" y="${r(top)}" width="${r(gap)}" height="${r(SYSTEM_H * s)}"/>`;
+        out += `<circle class="halo" cx="${r(x)}" cy="${r(y)}" r="${r(1.3 * s)}"/>`;
+        if (ledger) out += `<path class="lines" stroke-width="${r(stroke * 1.2)}" d="${ledger}"/>`;
+        out += `<use class="head" href="#g-whole" transform="translate(${r(x - 211 * k)} ${r(y)}) scale(${k} ${-k})"/>`;
+        if (sign === 'sharp') out += `<use class="acc" href="#g-sharp" transform="translate(${r(x - (211 + 75 + 249) * k)} ${r(y)}) scale(${k} ${-k})"/>`;
+        if (sign === 'flat') out += `<use class="acc" href="#g-flat" transform="translate(${r(x - (211 + 75 + 226) * k)} ${r(y)}) scale(${k} ${-k})"/>`;
+        out += `<text class="lbl" x="${r(x)}" y="${r(top + 9.55 * s)}" font-size="${r(fontSize)}">${label}</text>`;
+        out += '</g>';
+      }
+    });
+    staffEl.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${out}</svg>`;
+  }
+
+  staffEl.addEventListener('pointerdown', (e) => {
+    const g = e.target.closest('.note');
+    if (g) pressNote(Number(g.dataset.midi));
+  });
+  new ResizeObserver(drawStaff).observe(staffEl);
+
+  // ---------- Piano ----------
+  const pianoEl = $('piano');
+  const keyEls = [];
+  {
+    const blacks = [];
+    let white = 0;
+    for (let k = 0; k <= 12; k++) {
+      const names = NAMES[k % 12];
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.key = k;
+      if (names.length === 1) {
+        b.className = 'key white';
+        b.textContent = names[0];
+        pianoEl.append(b);
+        white++;
+      } else {
+        b.className = 'key black';
+        b.style.left = (white / 8 * 100) + '%';
+        b.innerHTML = `<span>${names[0]}</span><span>${names[1]}</span>`;
+        b.setAttribute('aria-label', names.join(' eller '));
+        blacks.push(b);
+      }
+      keyEls[k] = b;
+    }
+    pianoEl.append(...blacks);
+  }
+  function drawKeys() {
+    keyEls.forEach((b, k) => b.toggleAttribute('data-on', marked.keys.includes(k)));
+  }
+  pianoEl.addEventListener('pointerdown', (e) => {
+    const b = e.target.closest('.key');
+    if (!b) return;
+    e.preventDefault();
+    pressKey(Number(b.dataset.key));
+  });
+  pianoEl.addEventListener('keydown', (e) => {
+    const b = e.target.closest('.key');
+    if (b && (e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); pressKey(Number(b.dataset.key)); }
+  });
+  pianoEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ---------- The tone in words ----------
+  const readoutEl = $('readout');
+  function drawTone() {
+    const tone = $('tone'), alt = $('tone-alt');
+    if (!marked.notes.length) {
+      tone.textContent = '–';
+      tone.toggleAttribute('data-empty', true);
+      alt.textContent = '';
+      return;
+    }
+    const names = NAMES[marked.notes[0] % 12];
+    tone.textContent = names[0];
+    tone.toggleAttribute('data-empty', false);
+    alt.textContent = names[1] || '';
+  }
+
+  // ---------- Sound ----------
+  let ctx = null, wave = null, master = null, voice = null;
+  function audio() {
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC({ latencyHint: 'interactive' });
+      const partials = 14, real = new Float32Array(partials + 1), imag = new Float32Array(partials + 1);
+      for (let h = 1; h <= partials; h++) imag[h] = 1 / Math.pow(h, 1.5);
+      wave = ctx.createPeriodicWave(real, imag);
+      master = ctx.createGain();
+      master.gain.value = 0.42;
+      master.connect(ctx.destination);
+      session('playback');
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => { /* waits for a tap */ });
+    return ctx;
+  }
+  // On iPhone this lets the piano sound with the ringer switched off.
+  function session(type) {
+    try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) { /* not supported */ }
+  }
+
+  // One struck string at a time: a bright start that mellows as it rings out.
+  function play(midi) {
+    const c = audio();
+    const t = c.currentTime + 0.004;
+    if (voice) {
+      const { gain, osc } = voice;
+      if (gain.gain.cancelAndHoldAtTime) gain.gain.cancelAndHoldAtTime(t);
+      else { gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(gain.gain.value, t); }
+      gain.gain.setTargetAtTime(0, t, 0.025);
+      osc.stop(t + 0.25);
+    }
+    const hz = hzOf(midi);
+    const osc = c.createOscillator();
+    osc.setPeriodicWave(wave);
+    osc.frequency.value = hz;
+    const mellow = c.createBiquadFilter();
+    mellow.type = 'lowpass';
+    mellow.Q.value = 0.5;
+    mellow.frequency.setValueAtTime(Math.min(hz * 12, 10000), t);
+    mellow.frequency.exponentialRampToValueAtTime(Math.max(hz * 2.5, 700), t + 1.4);
+    const gain = c.createGain();
+    const peak = Math.min(1.6, Math.max(0.7, Math.pow(262 / hz, 0.5)));  // low notes need more to be heard
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(peak * 0.45, t + 0.28);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+    osc.connect(mellow).connect(gain).connect(master);
+    osc.start(t);
+    osc.stop(t + 2.7);
+    voice = { osc, gain };
+    osc.onended = () => { if (voice && voice.osc === osc) voice = null; };
+  }
+
+  // ---------- Finding the pitch ----------
+  /*PITCH*/
+  // YIN: for every lag, how unlike the signal is to itself that much later.
+  // The first lag where the two nearly agree is one period. Returns the pitch
+  // in Hz, or 0 where there is no clear tone.
+  const LOWEST_HZ = 55, HIGHEST_HZ = 2100;
+  let yinBuffer = new Float32Array(0);
+  function findPitch(x, sampleRate) {
+    const n = x.length;
+    let power = 0;
+    for (let i = 0; i < n; i++) power += x[i] * x[i];
+    if (Math.sqrt(power / n) < 0.006) return 0;           // too quiet to tell
+
+    const maxLag = Math.min(Math.ceil(sampleRate / LOWEST_HZ), n >> 1);
+    const minLag = Math.max(2, Math.floor(sampleRate / HIGHEST_HZ));
+    const span = n - maxLag;
+    if (yinBuffer.length !== maxLag + 1) yinBuffer = new Float32Array(maxLag + 1);
+    const d = yinBuffer;
+    d[0] = 0;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let i = 0; i < span; i++) { const diff = x[i] - x[i + lag]; sum += diff * diff; }
+      d[lag] = sum;
+    }
+    // Each difference against the mean of those before it.
+    const rel = (lag, running) => d[lag] * lag / running;
+    let running = 0, best = -1, bestVal = Infinity, found = -1;
+    for (let lag = 1; lag <= maxLag; lag++) {
+      running += d[lag];
+      if (lag < minLag || running === 0) continue;
+      const v = rel(lag, running);
+      if (found < 0) {
+        if (v < 0.12) found = lag;
+        else if (v < bestVal) { bestVal = v; best = lag; }
+      } else if (d[lag] < d[found]) found = lag;           // walk down into the dip
+      else break;
+    }
+    let lag = found;
+    if (lag < 0) {
+      if (best < 0 || bestVal > 0.3) return 0;
+      lag = best;
+    }
+    // The dip lies between samples: fit a parabola through it.
+    const dip = (at) => {
+      if (at <= 1 || at >= maxLag) return at;
+      const a = d[at - 1], b = d[at], c = d[at + 1];
+      const bend = a - 2 * b + c;
+      return bend > 0 ? at + (a - c) / (2 * bend) : at;
+    };
+    let period = dip(lag);
+    // Several periods later there is another dip; measuring to that one
+    // divides the error by the number of periods.
+    const times = Math.min(8, Math.floor((maxLag - 2) / period));
+    if (times >= 2) {
+      const centre = Math.round(period * times);
+      const reach = Math.min(Math.ceil(times / 2) + 1, Math.floor(period / 2) - 1);
+      let far = centre;
+      for (let at = Math.max(2, centre - reach); at <= Math.min(maxLag - 1, centre + reach); at++) {
+        if (d[at] < d[far]) far = at;
+      }
+      const refined = dip(far) / times;
+      if (Math.abs(refined - period) < 1) period = refined;
+    }
+    return sampleRate / period;
+  }
+  /*/PITCH*/
+
+  // ---------- Tuner ----------
+  const tunerEl = $('tuner'), switchEl = $('tuner-switch'), noticeEl = $('notice');
+  const IN_TUNE = 5;          // cents either side that count as in tune
+  const tuner = { on: false, stream: null, source: null, analyser: null, data: null, timer: 0, lock: null,
+    pitch: null, pending: null, note: null, quiet: 0 };
+
+  function setTune(state) {   // 'yes' in tune, 'no' off, null nothing to say
+    for (const el of [readoutEl, staffEl, pianoEl]) {
+      if (state) el.dataset.tune = state; else delete el.dataset.tune;
+    }
+  }
+
+  function notice(text) {
+    noticeEl.textContent = text || '';
+    noticeEl.hidden = !text;
+  }
+
+  async function tunerOn() {
+    notice('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      notice('Nettleseren gir ikke tilgang til mikrofonen her.');
+      return;
+    }
+    tuner.on = true;
+    switchEl.setAttribute('aria-checked', 'true');
+    const c = audio();
+    try {
+      session('play-and-record');
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      if (!tuner.on) { stream.getTracks().forEach((t) => t.stop()); return; }   // switched off while asking
+      tuner.stream = stream;
+      tuner.source = c.createMediaStreamSource(stream);
+      const rumble = c.createBiquadFilter();
+      rumble.type = 'highpass';
+      rumble.frequency.value = 45;
+      tuner.analyser = c.createAnalyser();
+      tuner.analyser.fftSize = c.sampleRate > 50000 ? 8192 : 4096;
+      tuner.source.connect(rumble).connect(tuner.analyser);
+      tuner.data = new Float32Array(tuner.analyser.fftSize);
+    } catch (e) {
+      tunerOff();
+      notice(e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')
+        ? 'Stemming trenger tilgang til mikrofonen.'
+        : 'Fant ingen mikrofon.');
+      return;
+    }
+    tuner.pitch = tuner.pending = tuner.note = null;
+    tuner.quiet = 0;
+    tunerEl.hidden = false;
+    idle();
+    tuner.timer = setInterval(listen, 60);
+    if ('wakeLock' in navigator) {
+      navigator.wakeLock.request('screen').then((lock) => {
+        if (tuner.on) tuner.lock = lock; else lock.release();
+      }).catch(() => { /* the screen may dim */ });
+    }
+  }
+
+  function tunerOff() {
+    tuner.on = false;
+    switchEl.setAttribute('aria-checked', 'false');
+    clearInterval(tuner.timer);
+    if (tuner.source) tuner.source.disconnect();
+    if (tuner.stream) tuner.stream.getTracks().forEach((t) => t.stop());
+    if (tuner.lock) tuner.lock.release().catch(() => {});
+    tuner.stream = tuner.source = tuner.analyser = tuner.lock = null;
+    tunerEl.hidden = true;
+    setTune(null);
+    session('playback');
+  }
+
+  function idle() {
+    tunerEl.removeAttribute('data-live');
+    $('verdict').textContent = 'Lytter …';
+    $('figures').textContent = '';
+    setTune(null);
+  }
+
+  function listen() {
+    if (!tuner.analyser) return;
+    tuner.analyser.getFloatTimeDomainData(tuner.data);
+    const hz = findPitch(tuner.data, ctx.sampleRate);
+    if (!hz) {
+      tuner.pending = null;
+      if (++tuner.quiet === 12) { tuner.pitch = null; idle(); }   // the note stays marked, the needle rests
+      return;
+    }
+    const pitch = 69 + 12 * Math.log2(hz / 440);           // MIDI number, with decimals
+    // A reading is trusted once the one before it agrees.
+    const agrees = tuner.pending !== null && Math.abs(pitch - tuner.pending) < 0.6;
+    tuner.pending = pitch;
+    if (!agrees) return;
+    tuner.quiet = 0;
+    tuner.pitch = tuner.pitch !== null && Math.abs(pitch - tuner.pitch) < 0.8
+      ? tuner.pitch + 0.4 * (pitch - tuner.pitch)
+      : pitch;
+    // Stay on a note until the pitch is clearly nearer the next one.
+    if (tuner.note === null || Math.abs(tuner.pitch - tuner.note) > 0.6) tuner.note = Math.round(tuner.pitch);
+    const cents = Math.max(-50, Math.min(50, (tuner.pitch - tuner.note) * 100));
+    const shown = Math.round(cents);
+    const inTune = Math.abs(cents) < IN_TUNE;
+
+    hear(tuner.note);
+    setTune(inTune ? 'yes' : 'no');
+    tunerEl.setAttribute('data-live', '');
+    const half = $('dot').parentElement.clientWidth / 2 - 8;
+    $('dot').style.transform = `translateX(${(cents / 50 * half).toFixed(1)}px)`;
+    $('verdict').textContent = inTune ? 'Rent' : cents < 0 ? 'For lavt' : 'For høyt';
+    $('figures').textContent = `${shown > 0 ? '+' : shown < 0 ? '−' : ''}${Math.abs(shown)} cent · ` +
+      `${hzOf(tuner.pitch).toFixed(1).replace('.', ',')} Hz`;
+  }
+
+  switchEl.addEventListener('click', () => { if (tuner.on) tunerOff(); else tunerOn(); });
+  // The microphone is let go as soon as the page is put away.
+  document.addEventListener('visibilitychange', () => { if (document.hidden && tuner.on) tunerOff(); });
+
+  // ---------- Start ----------
+  drawClefs();
+  drawKeys();
+  drawTone();
+  drawStaff();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawStaff);
+
+  // ---------- Work without a network ----------
+  // Only where the page is hosted with its service worker (sw.js) beside it.
+  if ('serviceWorker' in navigator && document.querySelector('link[rel="manifest"]') && window.top === window.self) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => { /* the page still works online */ });
+    });
+  }
+
+  // ---------- Offer to install, once ----------
+  // Browsers that can install on request (Chrome, Edge) announce it with
+  // beforeinstallprompt; on iPhone and iPad the person has to do it from the
+  // share sheet, so there the dialog says how.
+  (() => {
+    const KEY = 'noter.install.v1';
+    const dlg = $('install');
+    const hosted = !!document.querySelector('link[rel="manifest"]') && window.top === window.self;
+    const installed = navigator.standalone === true ||
+      matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+    let seen = true; // if we cannot remember having asked, do not ask at all
+    try { seen = localStorage.getItem(KEY) === 'seen'; } catch (e) { /* storage unavailable */ }
+    if (!hosted || installed || seen) return;
+
+    let deferred = null;
+    function offer(lines) {
+      if (dlg.open || tuner.on) return;
+      try { localStorage.setItem(KEY, 'seen'); } catch (e) { return; }
+      const icon = document.querySelector('link[rel="apple-touch-icon"]');
+      if (icon) { $('install-icon').src = icon.href; $('install-icon').hidden = false; }
+      const box = $('install-lines');
+      box.textContent = '';
+      for (const line of lines) {
+        const row = document.createElement('span');
+        row.textContent = line;
+        box.append(row);
+      }
+      $('install-go').hidden = !deferred;
+      $('install-later').textContent = deferred ? 'Ikke nå' : 'OK';
+      $('install-later').classList.toggle('primary', !deferred);
+      dlg.showModal();
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferred = e;
+      offer(['Åpnes i fullskjerm fra hjem-skjermen, også uten nett']);
+    });
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios) setTimeout(() => offer(['1. Trykk på Del-knappen', '2. Velg «Legg til på Hjem-skjerm»']), 600);
+
+    $('install-later').addEventListener('click', () => dlg.close());
+    $('install-go').addEventListener('click', async () => {
+      const ask = deferred;
+      deferred = null;
+      dlg.close();
+      if (!ask) return;
+      try { ask.prompt(); await ask.userChoice; } catch (e) { /* dismissed */ }
+    });
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+  })();
+})();
+</script>
+</body>
+</html>
