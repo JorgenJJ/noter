@@ -42,7 +42,10 @@ async function page(request) {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), PAGE_TIMEOUT_MS);
   try {
-    const response = await fetch(request.url, { signal: abort.signal });
+    // 'no-cache' asks the server every time. Without it the browser may hand
+    // back its own copy for as long as the server allows, ten minutes on
+    // GitHub Pages, and a new version stays out of sight that long.
+    const response = await fetch(request.url, { signal: abort.signal, cache: 'no-cache' });
     if (response.ok) await cache.put(PAGE, response.clone());
     return response;
   } catch (error) {
