@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Noter</title>
-<meta name="description" content="Noter på notelinjer og på pianoet, i fire nøkler. Med stemming via mikrofonen.">
+<meta name="description" content="Noter på notelinjer og på pianoet, i G- og F-nøkkel. Med stemming via mikrofonen, også for B- og Ess-instrumenter.">
 <meta name="theme-color" content="#F2EFE6" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
@@ -27,8 +27,9 @@
 <style>
 /* Layout idea: a sheet of manuscript paper with a keyboard along its lower edge.
    Everything is ink on paper; the one colour is the pencil mark on the note
-   that was last played or heard. Landscape: clefs left, staff over piano in
-   the middle, tuner right. Portrait: the same parts stacked. */
+   that was last played or heard. Landscape: clefs and the instrument's
+   tuning left, staff over piano in the middle, tuner right. Portrait: the
+   same parts stacked. */
 :root {
   --paper: #F2EFE6;
   --ink: #1B1B19;
@@ -99,15 +100,16 @@ button { font: inherit; color: inherit; }
     "clefs piano readout";
 }
 
-/* ---------- Clefs ---------- */
-.clefs {
+/* ---------- Clefs, and what the instrument is tuned in ---------- */
+.rail {
   grid-area: clefs;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 6px;
+  gap: 14px;
   padding: 10px;
 }
+.clefs { display: flex; flex-direction: inherit; gap: 6px; }
 .clef {
   width: 56px;
   height: 56px;
@@ -123,7 +125,27 @@ button { font: inherit; color: inherit; }
 .clef svg path { stroke: currentColor; stroke-width: 1; fill: none; }
 .clef svg use { fill: currentColor; }
 .clef[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.clef:focus-visible, .switch:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.setup {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.setup-key { font-size: 18px; font-weight: 600; line-height: 1; letter-spacing: -.01em; }
+.setup-a { font-size: 11px; line-height: 1; color: var(--quiet); font-variant-numeric: tabular-nums; }
+.clef:focus-visible, .switch:focus-visible, .setup:focus-visible, .boost:focus-visible {
+  outline: 3px solid var(--mark); outline-offset: 2px;
+}
 
 /* ---------- Staff ---------- */
 .staff { grid-area: staff; min-width: 0; min-height: 0; }
@@ -264,9 +286,16 @@ button { font: inherit; color: inherit; }
 .track::after { /* dead centre */
   content: ""; position: absolute; left: 50%; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink);
 }
+.zone { /* as wide as counts as in tune */
+  position: absolute; top: 50%; height: 8px; margin-top: -4px; border-radius: 4px;
+  background: var(--line);
+  transition: background-color .12s linear;
+}
+.readout[data-tune="yes"] .zone { background: var(--tune-soft); }
+.tick { position: absolute; top: 50%; width: 1px; height: 8px; margin: -4px 0 0 -.5px; background: var(--quiet); opacity: .55; }
 .dot {
   position: absolute; left: 50%; top: 50%;
-  width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  width: 14px; height: 14px; margin: -7px 0 0 -7px;
   border-radius: 50%;
   background: var(--ink);
   opacity: 0;
@@ -278,6 +307,20 @@ button { font: inherit; color: inherit; }
 .verdict { font-size: 16px; font-weight: 600; white-space: nowrap; }
 .readout[data-tune="yes"] .verdict { color: var(--tune); }
 .figures { font-size: 13px; color: var(--quiet); white-space: nowrap; min-height: 1.3em; }
+.boost {
+  min-height: 32px;
+  margin-top: 2px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .12s linear, color .12s linear;
+}
+.boost[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: transparent; }
 .notice { margin: 0; max-width: 200px; font-size: 13px; line-height: 1.4; color: var(--quiet); }
 .notice[hidden] { display: none; }
 
@@ -292,8 +335,9 @@ button { font: inherit; color: inherit; }
       "staff staff"
       "piano piano";
   }
-  .clefs { flex-direction: row; justify-content: flex-start; padding: 10px 6px 6px 10px; gap: 4px; }
-  .clef { width: 52px; height: 52px; }
+  .rail { flex-direction: row; justify-content: flex-start; padding: 10px 6px 6px 10px; gap: 12px; }
+  .clefs { gap: 4px; }
+  .clef, .setup { width: 52px; height: 52px; }
   .toggle { flex-direction: column-reverse; justify-content: center; gap: 4px; padding: 10px 14px 6px 6px; font-size: 13px; }
   .readout { flex-direction: row; gap: 22px; min-height: 104px; padding: 4px 16px; }
   .tone { min-width: 96px; }
@@ -304,8 +348,9 @@ button { font: inherit; color: inherit; }
 }
 /* Landscape on a low screen: tighten the rails. */
 @media (orientation: landscape) and (max-height: 330px) {
-  .clefs { gap: 2px; padding: 4px 8px; }
-  .clef { width: 50px; height: 50px; }
+  .rail { gap: 10px; padding: 4px 8px; }
+  .clefs { gap: 2px; }
+  .clef, .setup { width: 50px; height: 50px; }
   .tone-alt { font-size: 14px; }
   .readout { gap: 6px; padding-bottom: 6px; }
 }
@@ -344,6 +389,50 @@ dialog::backdrop { background: rgba(12, 12, 11, .55); }
 .btn[hidden] { display: none; }
 dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
 
+/* ---------- The instrument's tuning ---------- */
+.fields { display: flex; flex-direction: column; gap: 18px; }
+.field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.field-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.field-name { font-size: 15px; font-weight: 500; }
+.stepper { display: flex; align-items: center; gap: 2px; }
+.step {
+  width: 42px; height: 42px; flex: none;
+  padding: 0 0 2px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  font-size: 22px; font-weight: 400; line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.step:disabled { opacity: .35; cursor: default; }
+.step-value { min-width: 70px; text-align: center; font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chips { display: flex; gap: 6px; }
+.chip {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: transparent;
+  font-size: 15px; font-weight: 500;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: transparent; }
+.hint { margin: 0; min-height: 1.4em; font-size: 13px; line-height: 1.4; color: var(--quiet); }
+@media (orientation: landscape) and (max-height: 480px) {
+  #setup { width: min(600px, calc(100% - 24px)); }
+  .fields { flex-direction: row; gap: 28px; }
+}
+@media (orientation: landscape) and (max-height: 480px) and (max-width: 620px) {
+  .fields { gap: 16px; }
+  .field-name { font-size: 14px; }
+  .step { width: 38px; height: 38px; }
+  .step-value { min-width: 60px; font-size: 17px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
@@ -355,7 +444,6 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
      One staff space is 250 units, y points up. -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
 <path id="g-gClef" d="M376 415C374 427 376 428 382 434C398 449 419 470 438 491C522 583 572 702 572 815C572 902 548 988 507 1048C492 1070 466 1098 455 1098C441 1098 410 1072 390 1050C316 968 292 843 292 739C292 681 299 616 306 575C308 563 309 561 297 551C233 498 164 437 112 373C43 287 0 194 0 87C0 -87 119 -252 364 -252C387 -252 413 -250 433 -246C444 -244 446 -243 448 -255C460 -322 475 -409 475 -456C475 -604 375 -622 316 -622C262 -622 236 -606 236 -593C236 -586 245 -583 268 -576C299 -567 335 -540 335 -482C335 -427 300 -380 239 -380C172 -380 132 -433 132 -495C132 -560 171 -658 322 -658C389 -658 519 -628 519 -458C519 -401 501 -306 490 -244C488 -232 489 -233 503 -227C604 -187 671 -102 671 11C671 139 577 252 430 252C404 252 404 252 401 270ZM470 943C503 943 530 916 530 861C530 792 497 728 419 650C403 634 379 611 356 591C349 585 345 586 343 599C339 625 337 659 337 691C337 847 409 943 470 943ZM361 262C364 243 364 244 346 238C258 208 201 129 201 44C201 -46 248 -110 316 -133C324 -136 336 -139 343 -139C351 -139 355 -134 355 -128C355 -121 347 -118 340 -115C298 -97 268 -54 268 -8C268 49 307 92 368 109C384 113 386 112 388 101L438 -197C440 -208 439 -208 424 -211C408 -214 388 -216 368 -216C193 -216 80 -119 80 20C80 79 90 158 173 252C233 319 279 356 326 394C336 402 338 401 340 390ZM430 103C428 115 429 118 441 117C522 110 589 42 589 -46C589 -109 551 -160 495 -188C483 -194 481 -194 479 -182Z"/>
-<path id="g-cClef" d="M230 482C230 496 223 503 209 503H208C194 503 187 496 187 482V-482C187 -496 194 -503 208 -503H209C223 -503 230 -496 230 -482V-44C230 -36 235 -37 239 -38C265 -45 307 -71 328 -184C331 -200 337 -209 347 -209C358 -209 363 -199 368 -182C381 -138 404 -89 475 -89C540 -89 558 -153 558 -284C558 -415 535 -474 452 -474C430 -474 410 -471 394 -466C377 -461 367 -454 367 -447C367 -442 383 -436 394 -432C414 -425 434 -405 434 -367C434 -323 405 -298 366 -298C323 -298 289 -327 289 -380C289 -443 344 -506 463 -506C627 -506 699 -391 699 -287C699 -149 623 -53 490 -53C461 -53 442 -58 429 -62C424 -64 418 -65 413 -65C409 -65 404 -64 400 -61C386 -52 364 -20 364 0C364 20 386 52 400 61C404 64 409 65 413 65C418 65 424 64 429 62C442 58 461 53 490 53C623 53 699 149 699 287C699 391 627 506 463 506C344 506 289 443 289 380C289 327 323 298 366 298C405 298 434 323 434 367C434 405 414 425 394 432C383 436 367 442 367 447C367 454 377 461 394 466C410 471 430 474 452 474C535 474 558 415 558 284C558 153 540 89 475 89C404 89 381 138 368 182C363 199 358 209 347 209C337 209 331 200 328 184C307 71 265 45 239 38C235 37 230 36 230 44ZM21 503C7 503 0 496 0 482V-482C0 -496 7 -503 21 -503H107C121 -503 128 -496 128 -482V482C128 496 121 503 107 503Z"/>
 <path id="g-fClef" d="M252 262C78 262 0 135 0 39C0 -41 42 -110 123 -110C186 -110 229 -66 229 -4C229 60 182 100 133 100C106 100 96 93 83 93C70 93 67 101 67 111C67 151 127 224 229 224C335 224 381 120 381 -37C381 -140 359 -260 297 -356C237 -449 134 -534 10 -605C1 -610 -5 -615 -5 -623C-5 -629 -1 -635 8 -635C13 -635 19 -633 25 -630C158 -565 286 -489 392 -375C479 -281 531 -159 531 -28C531 146 425 262 252 262ZM629 180C598 180 574 156 574 125C574 94 598 70 629 70C660 70 684 94 684 125C684 156 660 180 629 180ZM630 -71C599 -71 576 -94 576 -125C576 -156 599 -179 630 -179C661 -179 684 -156 684 -125C684 -94 661 -71 630 -71Z"/>
 <path id="g-whole" d="M216 125C83 125 0 70 0 2C0 -65 57 -125 206 -125C370 -125 422 -68 422 2C422 73 309 125 216 125ZM111 63C122 98 159 103 190 103C259 103 314 29 314 -31C314 -38 313 -44 312 -50C307 -75 293 -92 268 -98C258 -101 247 -102 237 -102C228 -102 220 -101 211 -98C194 -93 178 -84 164 -72C156 -65 149 -58 143 -50C123 -27 108 7 108 39C108 47 109 55 111 63Z"/>
 <path id="g-flat" d="M12 -170C15 -174 18 -175 21 -175C24 -175 27 -173 27 -173C57 -156 81 -129 106 -112C195 -50 226 11 226 57C226 114 182 150 136 153C129 153 122 152 115 150C104 147 92 143 81 136C75 131 64 122 59 122C57 122 56 122 54 123C47 126 43 133 43 140C44 162 50 402 50 422C50 433 41 439 31 439C17 439 1 429 0 411C0 411 4 -160 12 -170ZM47 -81C47 -81 44 -21 44 19C44 35 45 47 46 51C50 63 76 85 90 93C99 98 108 100 116 100C126 100 135 96 141 89C151 78 157 61 157 42C157 24 152 3 140 -18C127 -42 98 -74 68 -93C64 -95 61 -96 58 -96C49 -96 47 -86 47 -81Z"/>
@@ -363,7 +451,13 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
 </defs></svg>
 
 <main class="app">
-  <div class="clefs" id="clefs" role="group" aria-label="Nøkkel"></div>
+  <div class="rail">
+    <div class="clefs" id="clefs" role="group" aria-label="Nøkkel"></div>
+    <button class="setup" type="button" id="setup-open" aria-haspopup="dialog">
+      <span class="setup-key" id="setup-key">C</span>
+      <span class="setup-a" id="setup-a">440</span>
+    </button>
+  </div>
 
   <div class="toggle">
     <span id="lbl-tuner">Stemming</span>
@@ -378,11 +472,12 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
     <div class="tuner" id="tuner" hidden>
       <div class="meter">
         <svg viewBox="-20 -470 270 680" aria-hidden="true"><use href="#g-flat" transform="scale(1 -1)"/></svg>
-        <div class="track"><i class="dot" id="dot"></i></div>
+        <div class="track" id="track"><i class="dot" id="dot"></i></div>
         <svg viewBox="-10 -380 270 760" aria-hidden="true"><use href="#g-sharp" transform="scale(1 -1)"/></svg>
       </div>
       <span class="verdict" id="verdict">Lytter …</span>
       <span class="figures" id="figures"></span>
+      <button class="boost" type="button" id="boost" aria-pressed="false">Forsterk</button>
     </div>
     <p class="notice" id="notice" hidden></p>
   </section>
@@ -390,6 +485,39 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
   <div class="staff" id="staff" role="group" aria-label="Noter"></div>
   <div class="piano" id="piano" role="group" aria-label="Piano"></div>
 </main>
+
+<dialog id="setup" aria-label="Instrument og kammertone">
+  <div class="sheet">
+    <div class="fields">
+      <div class="field">
+        <div class="field-top">
+          <span class="field-name" id="lbl-key">Stemt i</span>
+          <div class="stepper" role="group" aria-labelledby="lbl-key">
+            <button class="step" type="button" id="key-down" aria-label="Et halvt trinn ned">−</button>
+            <output class="step-value" id="key-value">C</output>
+            <button class="step" type="button" id="key-up" aria-label="Et halvt trinn opp">+</button>
+          </div>
+        </div>
+        <div class="chips" id="key-chips" role="group" aria-label="Vanlige instrumenter"></div>
+        <p class="hint" id="key-hint"></p>
+      </div>
+      <div class="field">
+        <div class="field-top">
+          <span class="field-name" id="lbl-a">Kammertone</span>
+          <div class="stepper" role="group" aria-labelledby="lbl-a">
+            <button class="step" type="button" id="a-down" aria-label="Én hertz ned">−</button>
+            <output class="step-value" id="a-value">440 Hz</output>
+            <button class="step" type="button" id="a-up" aria-label="Én hertz opp">+</button>
+          </div>
+        </div>
+        <div class="chips" id="a-chips" role="group" aria-label="Vanlige kammertoner"></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" type="button" id="setup-done">Ferdig</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="install" aria-labelledby="install-title">
   <div class="sheet">
@@ -416,25 +544,40 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
   const NAMES = [['C'], ['Ciss', 'Dess'], ['D'], ['Diss', 'Ess'], ['E'], ['F'], ['Fiss', 'Gess'],
     ['G'], ['Giss', 'Ass'], ['A'], ['Aiss', 'B'], ['H']];
   const isNatural = (midi) => NAMES[((midi % 12) + 12) % 12].length === 1;
-  const hzOf = (midi) => 440 * Math.pow(2, (midi - 69) / 12);
 
   // Each clef shows two octaves from C to C. `sign` is the staff line the clef
   // sits on and `low` the place of the lowest C, both counted in steps from the
   // bottom line (lines are 0, 2, 4, 6, 8). `base` is that C as a MIDI number,
   // `play` the C the piano's one octave starts on.
   const CLEFS = {
-    g:     { label: 'G-nøkkel',    glyph: 'gClef', sign: 2, low: -2, base: 60, play: 60 },
-    f:     { label: 'F-nøkkel',    glyph: 'fClef', sign: 6, low: -4, base: 36, play: 48 },
-    alto:  { label: 'Altnøkkel',   glyph: 'cClef', sign: 4, low: -3, base: 48, play: 60 },
-    tenor: { label: 'Tenornøkkel', glyph: 'cClef', sign: 6, low: -1, base: 48, play: 48 }
+    g: { label: 'G-nøkkel', glyph: 'gClef', sign: 2, low: -2, base: 60, play: 60 },
+    f: { label: 'F-nøkkel', glyph: 'fClef', sign: 6, low: -4, base: 36, play: 48 }
   };
 
-  let clefId = 'g';
+  // What is remembered between visits: the clef, the key the instrument is
+  // tuned in (0 is C, 10 is B), the pitch of A, and whether the tuner is boosted.
+  const A_LOW = 415, A_HIGH = 466;
+  let clefId = 'g', tunedIn = 0, aHz = 440, boosted = false;
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-    if (saved && CLEFS[saved.clef]) clefId = saved.clef;
-  } catch (e) { /* start with the G clef */ }
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null') || {};
+    if (CLEFS[saved.clef]) clefId = saved.clef;
+    if (Number.isInteger(saved.key) && saved.key >= 0 && saved.key < 12) tunedIn = saved.key;
+    if (Number.isInteger(saved.a) && saved.a >= A_LOW && saved.a <= A_HIGH) aHz = saved.a;
+    boosted = saved.boost === true;
+  } catch (e) { /* start with the G clef, in C, at 440 */ }
+  function remember() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ clef: clefId, key: tunedIn, a: aHz, boost: boosted }));
+    } catch (e) { /* not remembered */ }
+  }
   const clef = () => CLEFS[clefId];
+
+  // Everything on the page is the note as written for the instrument. A written
+  // C sounds as the key the instrument is tuned in, at or below the C: a B
+  // instrument sounds two semitones under what is written, an Ess one nine.
+  const below = () => (12 - tunedIn) % 12;
+  const hzOf = (written) => aHz * Math.pow(2, (written - below() - 69) / 12);
+  const writtenOf = (hz) => 69 + 12 * Math.log2(hz / aHz) + below();
 
   // What is marked right now: notes on the staff (MIDI numbers) and piano keys
   // (0 to 12, C to C). It stays until the next tone.
@@ -509,7 +652,7 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
     const b = e.target.closest('.clef');
     if (!b || b.dataset.clef === clefId) return;
     clefId = b.dataset.clef;
-    try { localStorage.setItem(STORE_KEY, JSON.stringify({ clef: clefId })); } catch (err) { /* not remembered */ }
+    remember();
     marked = { notes: [], keys: [] };
     setTune(null);
     drawClefs();
@@ -728,11 +871,12 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
   // in Hz, or 0 where there is no clear tone.
   const LOWEST_HZ = 55, HIGHEST_HZ = 2100;
   let yinBuffer = new Float32Array(0);
-  function findPitch(x, sampleRate) {
+  // `keen` listens for fainter and less clear tones.
+  function findPitch(x, sampleRate, keen) {
     const n = x.length;
     let power = 0;
     for (let i = 0; i < n; i++) power += x[i] * x[i];
-    if (Math.sqrt(power / n) < 0.006) return 0;           // too quiet to tell
+    if (Math.sqrt(power / n) < (keen ? 0.0012 : 0.006)) return 0;   // too quiet to tell
 
     const maxLag = Math.min(Math.ceil(sampleRate / LOWEST_HZ), n >> 1);
     const minLag = Math.max(2, Math.floor(sampleRate / HIGHEST_HZ));
@@ -760,7 +904,7 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
     }
     let lag = found;
     if (lag < 0) {
-      if (best < 0 || bestVal > 0.3) return 0;
+      if (best < 0 || bestVal > (keen ? 0.4 : 0.3)) return 0;
       lag = best;
     }
     // The dip lies between samples: fit a parabola through it.
@@ -790,9 +934,27 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
 
   // ---------- Tuner ----------
   const tunerEl = $('tuner'), switchEl = $('tuner-switch'), noticeEl = $('notice');
-  const IN_TUNE = 5;          // cents either side that count as in tune
+  const IN_TUNE = 3;          // cents either side that count as in tune
+  const SCALE = 50;           // cents at each end of the meter
+  // Where on the meter a number of cents falls, from -1 to 1. The scale is
+  // widest around the middle, where a cent matters most.
+  const place = (cents) => Math.max(-1, Math.min(1, Math.asinh(cents / 4) / Math.asinh(SCALE / 4)));
+  {
+    const at = (cents) => (50 + 50 * place(cents)).toFixed(2) + '%';
+    const zone = document.createElement('i');
+    zone.className = 'zone';
+    zone.style.left = at(-IN_TUNE);
+    zone.style.right = at(-IN_TUNE);
+    $('track').prepend(zone);
+    for (const cents of [-50, -25, -10, 10, 25, 50]) {
+      const tick = document.createElement('i');
+      tick.className = 'tick';
+      tick.style.left = at(cents);
+      $('track').prepend(tick);
+    }
+  }
   const tuner = { on: false, stream: null, source: null, analyser: null, data: null, timer: 0, lock: null,
-    pitch: null, pending: null, note: null, quiet: 0 };
+    pitch: null, pending: null, note: null, quiet: 0, deaf: false };
 
   function setTune(state) {   // 'yes' in tune, 'no' off, null nothing to say
     for (const el of [readoutEl, staffEl, pianoEl]) {
@@ -838,6 +1000,7 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
     }
     tuner.pitch = tuner.pending = tuner.note = null;
     tuner.quiet = 0;
+    tuner.deaf = false;
     tunerEl.hidden = false;
     idle();
     tuner.timer = setInterval(listen, 60);
@@ -861,23 +1024,35 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
     session('playback');
   }
 
-  function idle() {
+  function idle(playing) {
     tunerEl.removeAttribute('data-live');
-    $('verdict').textContent = 'Lytter …';
+    $('verdict').textContent = playing ? 'Spiller …' : 'Lytter …';
     $('figures').textContent = '';
     setTune(null);
+  }
+  // Forget what was heard, as when the instrument's tuning changes.
+  function forget() {
+    tuner.pitch = tuner.pending = tuner.note = null;
+    tuner.quiet = 0;
+    if (tuner.on) idle(tuner.deaf);
   }
 
   function listen() {
     if (!tuner.analyser) return;
+    // The page's own piano would be heard as well, so wait until it has rung out.
+    if (voice) {
+      if (!tuner.deaf) { tuner.deaf = true; tuner.pitch = tuner.pending = null; idle(true); }
+      return;
+    }
+    if (tuner.deaf) { tuner.deaf = false; tuner.quiet = 0; idle(); }
     tuner.analyser.getFloatTimeDomainData(tuner.data);
-    const hz = findPitch(tuner.data, ctx.sampleRate);
+    const hz = findPitch(tuner.data, ctx.sampleRate, boosted);
     if (!hz) {
       tuner.pending = null;
       if (++tuner.quiet === 12) { tuner.pitch = null; idle(); }   // the note stays marked, the needle rests
       return;
     }
-    const pitch = 69 + 12 * Math.log2(hz / 440);           // MIDI number, with decimals
+    const pitch = writtenOf(hz);                           // MIDI number as written, with decimals
     // A reading is trusted once the one before it agrees.
     const agrees = tuner.pending !== null && Math.abs(pitch - tuner.pending) < 0.6;
     tuner.pending = pitch;
@@ -888,26 +1063,88 @@ dialog button:focus-visible { outline: 3px solid var(--mark); outline-offset: 2p
       : pitch;
     // Stay on a note until the pitch is clearly nearer the next one.
     if (tuner.note === null || Math.abs(tuner.pitch - tuner.note) > 0.6) tuner.note = Math.round(tuner.pitch);
-    const cents = Math.max(-50, Math.min(50, (tuner.pitch - tuner.note) * 100));
-    const shown = Math.round(cents);
-    const inTune = Math.abs(cents) < IN_TUNE;
+    const cents = (tuner.pitch - tuner.note) * 100;
+    const shown = Math.round(cents * 10) / 10;
+    const inTune = Math.abs(shown) <= IN_TUNE;
 
     hear(tuner.note);
     setTune(inTune ? 'yes' : 'no');
     tunerEl.setAttribute('data-live', '');
-    const half = $('dot').parentElement.clientWidth / 2 - 8;
-    $('dot').style.transform = `translateX(${(cents / 50 * half).toFixed(1)}px)`;
+    const half = $('dot').parentElement.clientWidth / 2 - 7;
+    $('dot').style.transform = `translateX(${(place(cents) * half).toFixed(1)}px)`;
     $('verdict').textContent = inTune ? 'Rent' : cents < 0 ? 'For lavt' : 'For høyt';
-    $('figures').textContent = `${shown > 0 ? '+' : shown < 0 ? '−' : ''}${Math.abs(shown)} cent · ` +
-      `${hzOf(tuner.pitch).toFixed(1).replace('.', ',')} Hz`;
+    const comma = (v) => v.toFixed(1).replace('.', ',');
+    $('figures').textContent = `${shown > 0 ? '+' : shown < 0 ? '−' : ''}${comma(Math.abs(shown))} cent · ` +
+      `${comma(hzOf(tuner.pitch))} Hz`;
   }
 
   switchEl.addEventListener('click', () => { if (tuner.on) tunerOff(); else tunerOn(); });
+
+  // Boost: for a quiet instrument, or one far from the microphone.
+  const boostEl = $('boost');
+  boostEl.setAttribute('aria-pressed', String(boosted));
+  boostEl.addEventListener('click', () => {
+    boosted = !boosted;
+    boostEl.setAttribute('aria-pressed', String(boosted));
+    remember();
+  });
+
+  // ---------- The instrument's tuning ----------
+  const setupEl = $('setup');
+  const keyName = (k) => NAMES[k][1] || NAMES[k][0];       // Ess rather than Diss
+  const KEY_CHIPS = [0, 10, 3, 5], A_CHIPS = [440, 442];
+  function chips(box, values, label) {
+    for (const v of values) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.value = v;
+      b.textContent = label(v);
+      box.append(b);
+    }
+  }
+  chips($('key-chips'), KEY_CHIPS, keyName);
+  chips($('a-chips'), A_CHIPS, String);
+
+  function drawSetup() {
+    const name = keyName(tunedIn);
+    $('setup-key').textContent = name;
+    $('setup-a').textContent = aHz;
+    $('setup-open').setAttribute('aria-label', `Instrumentet er stemt i ${name}, A er ${aHz} Hz. Endre`);
+    $('key-value').textContent = name;
+    $('key-hint').textContent = tunedIn ? `Skrevet C klinger som ${name}.` : 'Klinger som skrevet.';
+    $('a-value').textContent = `${aHz} Hz`;
+    $('a-down').disabled = aHz <= A_LOW;
+    $('a-up').disabled = aHz >= A_HIGH;
+    for (const b of $('key-chips').children) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === tunedIn));
+    for (const b of $('a-chips').children) b.setAttribute('aria-pressed', String(Number(b.dataset.value) === aHz));
+  }
+  function setTuning(key, a) {
+    tunedIn = ((key % 12) + 12) % 12;
+    aHz = Math.max(A_LOW, Math.min(A_HIGH, a));
+    remember();
+    forget();
+    drawSetup();
+  }
+  $('setup-open').addEventListener('click', () => setupEl.showModal());
+  $('setup-done').addEventListener('click', () => setupEl.close());
+  setupEl.addEventListener('click', (e) => {
+    if (e.target === setupEl) { setupEl.close(); return; }
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'key-down') setTuning(tunedIn - 1, aHz);
+    else if (b.id === 'key-up') setTuning(tunedIn + 1, aHz);
+    else if (b.id === 'a-down') setTuning(tunedIn, aHz - 1);
+    else if (b.id === 'a-up') setTuning(tunedIn, aHz + 1);
+    else if (b.parentElement.id === 'key-chips') setTuning(Number(b.dataset.value), aHz);
+    else if (b.parentElement.id === 'a-chips') setTuning(tunedIn, Number(b.dataset.value));
+  });
   // The microphone is let go as soon as the page is put away.
   document.addEventListener('visibilitychange', () => { if (document.hidden && tuner.on) tunerOff(); });
 
   // ---------- Start ----------
   drawClefs();
+  drawSetup();
   drawKeys();
   drawTone();
   drawStaff();
